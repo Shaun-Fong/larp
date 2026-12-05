@@ -151,11 +151,11 @@ pub fn set(mode: Mode) {
 pub fn status() -> String {
     let wanted = WANTED.load(Relaxed);
     if GIVEN.load(Relaxed) != wanted {
-        return "Given to the driver at the title's next frame.".to_owned();
+        return "将游戏的下一帧交给驱动。".to_owned();
     }
     match API.get() {
-        Some(Err(why)) if wanted != Mode::Off as u8 => format!("Not there: {why}."),
-        _ if wanted != Mode::Off as u8 && !ACTIVE.load(Relaxed) => "The driver refused the mode.".to_owned(),
+        Some(Err(why)) if wanted != Mode::Off as u8 => format!("不可用：{why}。"),
+        _ if wanted != Mode::Off as u8 && !ACTIVE.load(Relaxed) => "驱动拒绝了这个模式。".to_owned(),
         _ => String::new(),
     }
 }

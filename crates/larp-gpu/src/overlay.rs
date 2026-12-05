@@ -129,6 +129,17 @@ fn take_away(place: Place) {
     SHOWN.store(SLOTS.iter().any(|s| s.shown.load(Ordering::Acquire)), Ordering::Release);
 }
 
+/// The columns `text` takes on a panel's grid: two for a Chinese character
+/// (or its full-width punctuation), one for the rest.
+pub fn text_columns(text: &str) -> u16 {
+    font::text_columns(text).min(u32::from(u16::MAX)) as u16
+}
+
+/// The columns `c` takes on a panel's grid.
+pub fn char_columns(c: char) -> u16 {
+    font::columns_of(c) as u16
+}
+
 /// Shows `panel` in the middle from the next present on, in place of the
 /// one shown there.
 pub fn show(panel: Panel) {
@@ -362,30 +373,38 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         y += rh;
     }
     for (column, top, big, text, colour) in texts {
-        for (i, c) in text.chars().enumerate() {
-            let column = column + i as u32 * big;
-            if column + big > u32::from(panel.columns) {
+        let mut column = column;
+        for c in text.chars() {
+            let glyph = font::glyph(c);
+            // A CJK character takes two columns of the grid; one must fit
+            // whole, or it is cut.
+            let across = glyph.columns * big;
+            if column + across > u32::from(panel.columns) {
                 break;
             }
+            let advance = across;
             if c == ' ' {
+                column += advance;
                 continue;
             }
-            let glyph = font::glyph(c);
-            let left = look.margin + column * CELL_W + big;
+            // The glyph sits in the middle of the cell its columns make.
+            let cell = glyph.columns * CELL_W;
+            let left = look.margin + column * CELL_W + (cell - glyph.width) / 2 * big;
+            let glyph_top = top + (GLYPH_H - glyph.height) / 2 * big;
             // The picture's pixels for one of the glyph's.
             let k = look.scale * big as f32;
-            let (x0, y0) = (px(left), px(top));
-            let x1 = px(left + glyph[0].len() as u32 * big).min(width);
-            let y1 = px(top + GLYPH_H * big).min(height);
+            let (x0, y0) = (px(left), px(glyph_top));
+            let x1 = px(left + glyph.width * big).min(width);
+            let y1 = px(glyph_top + glyph.height * big).min(height);
             for y in y0..y1 {
                 let (v0, v1) = ((y - y0) as f32 / k, (y + 1 - y0) as f32 / k);
                 for x in x0..x1 {
                     let (u0, u1) = ((x - x0) as f32 / k, (x + 1 - x0) as f32 / k);
                     let mut cover = 0.0f32;
-                    for gy in (v0 as usize)..glyph.len().min(v1.ceil() as usize) {
+                    for gy in (v0 as usize)..(glyph.height as usize).min(v1.ceil() as usize) {
                         let tall = v1.min(gy as f32 + 1.0) - v0.max(gy as f32);
-                        for gx in (u0 as usize)..glyph[gy].len().min(u1.ceil() as usize) {
-                            if glyph[gy][gx] {
+                        for gx in (u0 as usize)..(glyph.width as usize).min(u1.ceil() as usize) {
+                            if glyph.pixels[gy][gx] {
                                 cover += tall * (u1.min(gx as f32 + 1.0) - u0.max(gx as f32));
                             }
                         }
@@ -400,6 +419,7 @@ fn raster(panel: &Panel, look: Look) -> Picture {
                     }
                 }
             }
+            column += advance;
         }
     }
     Picture {

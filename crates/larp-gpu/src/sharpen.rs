@@ -467,19 +467,19 @@ pub(crate) fn record(list: &HostList, state: &mut crate::draw::State, output: *m
 /// For the settings menu: which sharpener runs, or why none.
 pub fn status() -> String {
     if strength() <= 0.0 {
-        return "Off.".to_owned();
+        return "关闭。".to_owned();
     }
     if let Some(why) = GIVEN_UP.get() {
-        return format!("NVIDIA Image Scaling failed: {why}.");
+        return format!("NVIDIA Image Scaling 失败：{why}。");
     }
     match crate::dlss::upscaler() {
         crate::dlss::DLSS if LAST_DLSS.load(Relaxed) != 0 => {
-            let mode = if HDR.load(Relaxed) { "linear HDR" } else { "SDR" };
-            format!("NVIDIA Image Scaling on DLSS's picture ({mode}).")
+            let mode = if HDR.load(Relaxed) { "线性 HDR" } else { "SDR" };
+            format!("在 DLSS 画面上使用 NVIDIA Image Scaling（{mode}）。")
         }
-        crate::dlss::DLSS => "NVIDIA Image Scaling on DLSS's picture.".to_owned(),
-        crate::dlss::FSR => "FSR's own sharpening (RCAS).".to_owned(),
-        _ => "The title's own upscaler is not sharpened.".to_owned(),
+        crate::dlss::DLSS => "在 DLSS 画面上使用 NVIDIA Image Scaling。".to_owned(),
+        crate::dlss::FSR => "使用 FSR 自带的锐化（RCAS）。".to_owned(),
+        _ => "游戏自带的超分辨率不进行锐化。".to_owned(),
     }
 }
 

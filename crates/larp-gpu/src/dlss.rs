@@ -184,21 +184,21 @@ pub fn live() -> bool {
 /// when what is asked is taken; empty with nothing to say.
 pub fn status() -> String {
     if let Some(why) = NOT_USED.get() {
-        return format!("Not there: {why}.");
+        return format!("不可用：{why}。");
     }
     let mut said = Vec::new();
     let asked = ASKED_UPSCALER.load(Relaxed);
     if matches!(asked, DLSS | FSR) && !ready(asked) {
-        let why = MISSING[asked as usize - 1].get().map_or("not readied", String::as_str);
-        said.push(format!("{} not there: {why}.", name(asked)));
+        let why = MISSING[asked as usize - 1].get().map_or("未就绪", String::as_str);
+        said.push(format!("{} 不可用：{why}。", name(asked)));
     }
     match TAKEN.load(Relaxed) {
         taken if taken != NOT_TAKEN && taken != asked_for() => {
-            said.push(if live() { "Waits for the title's frame reset." } else { "Taken at the next start." }.to_owned());
+            said.push(if live() { "等待游戏的帧重置。" } else { "将在下次启动时采用。" }.to_owned());
         }
         taken => match upscaler_of(if taken == NOT_TAKEN { asked_for() } else { taken }) {
-            DLSS => said.push("DLSS answers.".to_owned()),
-            FSR => said.push(crate::fsr::version().map_or("FSR answers.".to_owned(), |v| format!("FSR {v} answers."))),
+            DLSS => said.push("由 DLSS 处理。".to_owned()),
+            FSR => said.push(crate::fsr::version().map_or("由 FSR 处理。".to_owned(), |v| format!("由 FSR {v} 处理。"))),
             _ => {}
         },
     }

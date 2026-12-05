@@ -3,6 +3,13 @@
 //! it), drawn here by hand. `#` is a pixel set; rows top to bottom, split
 //! by `/`. [`glyph`] smooths them to ten by eighteen (Scale2x), which
 //! rounds the diagonals.
+//!
+//! Characters the ASCII font does not have (Chinese, and the full-width
+//! punctuation that goes with it) come from the [`cjk`] table: GNU
+//! Unifont's sixteen-by-sixteen bitmaps, one per character the panels use.
+//! Such a character takes two columns of a panel's grid.
+
+mod cjk;
 
 /// Glyphs from 0x20 (space) to 0x7E (tilde).
 const GLYPHS: [&str; 95] = [
@@ -107,9 +114,56 @@ const GLYPHS: [&str; 95] = [
 pub(crate) const WIDTH: usize = 5;
 pub(crate) const HEIGHT: usize = 9;
 
-/// The glyph of `c` as rows of bits (bit 4 the left column), a box for
-/// what the font does not have.
-fn rows(c: char) -> [u8; HEIGHT] {
+/// The largest glyph [`glyph`] gives: a CJK character's sixteen by
+/// sixteen, or the smoothed ASCII one's ten by eighteen.
+const WIDEST: usize = 16;
+const TALLEST: usize = 18;
+
+/// One character's pixels before a span's scale, and the columns of the
+/// panel's grid it takes.
+pub(crate) struct Glyph {
+    pub(crate) columns: u32,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) pixels: [[bool; WIDEST]; TALLEST],
+}
+
+/// How many columns of a panel's grid `c` takes: two for the characters the
+/// [`cjk`] font draws (Chinese and its full-width punctuation), one for the
+/// rest.
+pub(crate) fn columns_of(c: char) -> u32 {
+    if is_wide(c) { 2 } else { 1 }
+}
+
+/// The columns `text` takes on a panel's grid.
+pub(crate) fn text_columns(text: &str) -> u32 {
+    text.chars().map(columns_of).sum()
+}
+
+/// Whether `c` is a character the console's text takes two columns for:
+/// the CJK blocks and their punctuation, and the full-width forms.
+fn is_wide(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x1100..=0x115F
+            | 0x2E80..=0x303E
+            | 0x3041..=0x33FF
+            | 0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xA000..=0xA4CF
+            | 0xAC00..=0xD7A3
+            | 0xF900..=0xFAFF
+            | 0xFE10..=0xFE19
+            | 0xFE30..=0xFE6F
+            | 0xFF00..=0xFF60
+            | 0xFFE0..=0xFFE6
+            | 0x20000..=0x3FFFD
+    )
+}
+
+/// The ASCII glyph of `c` as rows of bits (bit 4 the left column), a box
+/// for what the ASCII font does not have.
+fn ascii_rows(c: char) -> [u8; HEIGHT] {
     let code = c as u32;
     if !(0x20..0x7F).contains(&code) {
         return [0x1F, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1F, 0, 0];
@@ -127,16 +181,21 @@ fn rows(c: char) -> [u8; HEIGHT] {
     out
 }
 
-/// The glyph of `c` smoothed to twice its size: `2 * HEIGHT` rows of
-/// `2 * WIDTH` pixels, true where set.
-pub(crate) fn glyph(c: char) -> [[bool; 2 * WIDTH]; 2 * HEIGHT] {
-    let rows = rows(c);
+/// The ASCII glyph of `c` smoothed to twice its size: `2 * HEIGHT` rows of
+/// `2 * WIDTH` pixels.
+fn ascii_glyph(c: char) -> Glyph {
+    let rows = ascii_rows(c);
     let at = |x: isize, y: isize| {
         (0..WIDTH as isize).contains(&x)
             && (0..HEIGHT as isize).contains(&y)
             && rows[y as usize] >> (WIDTH as isize - 1 - x) & 1 != 0
     };
-    let mut out = [[false; 2 * WIDTH]; 2 * HEIGHT];
+    let mut out = Glyph {
+        columns: 1,
+        width: (2 * WIDTH) as u32,
+        height: (2 * HEIGHT) as u32,
+        pixels: [[false; WIDEST]; TALLEST],
+    };
     for y in 0..HEIGHT as isize {
         for x in 0..WIDTH as isize {
             // Scale2x: each pixel becomes four, a corner taking the colour
@@ -165,10 +224,53 @@ pub(crate) fn glyph(c: char) -> [[bool; 2 * WIDTH]; 2 * HEIGHT] {
                 p
             };
             let (ox, oy) = (2 * x as usize, 2 * y as usize);
-            out[oy][ox] = e0;
-            out[oy][ox + 1] = e1;
-            out[oy + 1][ox] = e2;
-            out[oy + 1][ox + 1] = e3;
+            out.pixels[oy][ox] = e0;
+            out.pixels[oy][ox + 1] = e1;
+            out.pixels[oy + 1][ox] = e2;
+            out.pixels[oy + 1][ox + 1] = e3;
+        }
+    }
+    out
+}
+
+/// The glyph of `c`: the smoothed ASCII one, the [`cjk`] bitmap, or a box
+/// for a character neither has.
+pub(crate) fn glyph(c: char) -> Glyph {
+    if c.is_ascii() {
+        return ascii_glyph(c);
+    }
+    let rows = cjk::rows(c);
+    let wide = is_wide(c) || rows.is_some();
+    let (width, height) = if wide {
+        (16u32, 16u32)
+    } else {
+        ((2 * WIDTH) as u32, (2 * HEIGHT) as u32)
+    };
+    let mut out = Glyph {
+        columns: if wide { 2 } else { 1 },
+        width,
+        height,
+        pixels: [[false; WIDEST]; TALLEST],
+    };
+    match rows {
+        Some(rows) => {
+            for (y, row) in rows.iter().enumerate() {
+                for x in 0..16 {
+                    out.pixels[y][x] = row >> (15 - x) & 1 != 0;
+                }
+            }
+        }
+        None => {
+            // A hollow box, so that a character the table lacks is seen.
+            let (width, height) = (width as usize, height as usize);
+            for x in 0..width {
+                out.pixels[0][x] = true;
+                out.pixels[height - 1][x] = true;
+            }
+            for y in 0..height {
+                out.pixels[y][0] = true;
+                out.pixels[y][width - 1] = true;
+            }
         }
     }
     out

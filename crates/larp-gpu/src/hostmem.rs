@@ -136,6 +136,25 @@ impl Pool {
             Pool::AliasPool => "alias pool, shared",
         }
     }
+
+    /// Its name on the panel, in Chinese (12 columns at most).
+    pub(crate) fn zh_name(self) -> &'static str {
+        match self {
+            Pool::Streamed => "流送纹理",
+            Pool::Textures => "纹理对象",
+            Pool::Copies => "游戏内存副本",
+            Pool::FedHeap => "供给图形堆",
+            Pool::Geometry => "几何片段",
+            Pool::RayTracing => "光线追踪",
+            Pool::Bind => "绑定暂存表",
+            Pool::FrameGen => "帧生成",
+            Pool::Sharpen => "锐化",
+            Pool::Upload => "上传暂存",
+            Pool::ReadBack => "回读",
+            Pool::Diagnostics => "诊断",
+            Pool::AliasPool => "共享别名池",
+        }
+    }
 }
 
 /// Where memory lies.

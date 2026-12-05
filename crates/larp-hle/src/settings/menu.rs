@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use larp_game::settings::{Page, When};
 use larp_gpu::overlay::{self, Band, Panel, Row, Span, Tone};
 
-use super::{Pick, QUEUED, State, file, save, state};
+use super::{Pick, QUEUED, State, save, state, zh};
 
 /// The menu's actions, as bits of what is held.
 pub const UP: u32 = 1;
@@ -166,11 +166,7 @@ fn act_on(s: &mut State, act: u32) {
         s.menu.page = (page + 1) % PAGES.len();
     } else if act & CONFIRM != 0 {
         match s.opts[o].def.env.filter(|_| s.opts[o].env.is_some()) {
-            Some(var) => {
-                s.menu.note = Some(format!(
-                    "Fixed by {var} in the environment: not changed here."
-                ))
-            }
+            Some(var) => s.menu.note = Some(zh::env_note(var)),
             None => s.menu.edit = Some(index(s.opts[o].wanted)),
         }
     } else if act & BACK != 0 {
@@ -226,19 +222,76 @@ fn change(s: &mut State, o: usize, to: Pick) {
     );
 }
 
-/// Words of `text` in lines of at most `width` characters.
+/// The columns `text` takes on the panel.
+fn text_width(text: &str) -> usize {
+    usize::from(overlay::text_columns(text))
+}
+
+/// `text` in lines of at most `width` columns: a Chinese character breaks
+/// from the next, a run of Latin letters and digits stays whole, and the
+/// marks that open or close a phrase stay with it.
 fn wrap(text: &str, width: usize) -> Vec<String> {
-    let mut lines = vec![String::new()];
-    for word in text.split_whitespace() {
-        let line = lines.last_mut().expect("one line at least");
-        if !line.is_empty() && line.len() + 1 + word.len() > width {
-            lines.push(word.to_owned());
-        } else {
-            if !line.is_empty() {
-                line.push(' ');
+    const CLOSERS: &str = "，。、；：！？）》」』”’";
+    const OPENERS: &str = "（《「『“‘";
+    let mut atoms: Vec<(String, bool)> = Vec::new();
+    let mut word = String::new();
+    let mut open = String::new();
+    for c in text.chars() {
+        if c == ' ' {
+            if !word.is_empty() {
+                atoms.push((std::mem::take(&mut word), true));
             }
-            line.push_str(word);
+        } else if c.is_ascii() {
+            if word.is_empty() {
+                word.push_str(&open);
+                open.clear();
+            }
+            word.push(c);
+        } else {
+            if !word.is_empty() {
+                atoms.push((std::mem::take(&mut word), true));
+            }
+            if OPENERS.contains(c) {
+                open.push(c);
+                continue;
+            }
+            let mut atom = String::new();
+            atom.push_str(&open);
+            open.clear();
+            atom.push(c);
+            if CLOSERS.contains(c) {
+                if let Some(last) = atoms.last_mut() {
+                    last.0.push(c);
+                    continue;
+                }
+            }
+            atoms.push((atom, false));
         }
+    }
+    if !word.is_empty() {
+        atoms.push((word, true));
+    } else if !open.is_empty() {
+        atoms.push((open, false));
+    }
+    let mut lines = vec![String::new()];
+    let mut used = 0usize;
+    let mut word_before = false;
+    for (atom, is_word) in atoms {
+        let atom_width = text_width(&atom);
+        let space = used > 0 && word_before && is_word;
+        if used > 0 && used + usize::from(space) + atom_width > width {
+            lines.push(atom);
+            used = atom_width;
+        } else {
+            let line = lines.last_mut().expect("one line at least");
+            if space {
+                line.push(' ');
+                used += 1;
+            }
+            line.push_str(&atom);
+            used += atom_width;
+        }
+        word_before = is_word;
     }
     lines
 }
@@ -260,11 +313,12 @@ fn rule() -> Row {
 }
 
 fn when_text(when: When) -> (&'static str, Tone) {
-    match when {
-        When::Now => ("now", Tone::Now),
-        When::Reset => ("now, resets", Tone::Now),
-        When::Start(_) => ("next start", Tone::Later),
-    }
+    let tone = if matches!(when, When::Start(_)) {
+        Tone::Later
+    } else {
+        Tone::Now
+    };
+    (zh::when_short(when), tone)
 }
 
 /// The panel for the menu as it stands, shown from the next present.
@@ -274,24 +328,22 @@ fn show(s: &State) {
     let at = s.menu.cursor[page].min(list.len().saturating_sub(1));
     let top = s.menu.top[page];
     let mut rows = Vec::new();
-    let mut title = vec![span(1, "Settings", Tone::Heading)];
+    let mut title = vec![span(1, zh::TITLE, Tone::Heading)];
     let mut column = 46;
-    for (i, name) in ["Picture", "Untested"].iter().enumerate() {
+    for (i, tab) in PAGES.iter().enumerate() {
+        let name = zh::page_name(*tab);
         let tone = if i == page { Tone::Value } else { Tone::Dim };
         let text = if i == page {
             format!("[{name}]")
         } else {
             format!(" {name} ")
         };
-        let width = text.len() as u16 + 2;
+        let width = overlay::text_columns(&text) + 2;
         title.push(span(column, text, tone));
         column += width;
     }
     rows.push(row(Band::Title, title));
-    let about_page = match PAGES[page] {
-        Page::Picture => "Read in the title's code.",
-        Page::Untested => "Read by the title; their effect on this host is not known.",
-    };
+    let about_page = zh::page_about(PAGES[page]);
     rows.push(row(
         Band::Plain,
         vec![
@@ -308,23 +360,23 @@ fn show(s: &State) {
         let opt = &s.opts[o];
         let selected = top + slot == at;
         let label_tone = if selected { Tone::Heading } else { Tone::Text };
-        let mut spans = vec![span(LABEL_AT, opt.def.label, label_tone)];
+        let mut spans = vec![span(LABEL_AT, zh::label(opt.def), label_tone)];
         match (&opt.env, s.menu.edit.filter(|_| selected)) {
             (Some((text, _)), _) => {
                 spans.push(span(VALUE_AT, text.clone(), Tone::Fixed));
-                spans.push(span(WHEN_AT, "environment", Tone::Fixed));
+                spans.push(span(WHEN_AT, zh::ENVIRONMENT, Tone::Fixed));
             }
             (None, Some(e)) => {
                 spans.push(span(
                     VALUE_AT,
-                    format!("< {} >", opt.text(pick(e))),
+                    format!("< {} >", opt.shown(pick(e))),
                     Tone::Value,
                 ));
                 let (w, t) = when_text(opt.when(s.live));
                 spans.push(span(WHEN_AT, w, t));
             }
             (None, None) => {
-                spans.push(span(VALUE_AT, opt.text(opt.wanted), Tone::Value));
+                spans.push(span(VALUE_AT, opt.shown(opt.wanted), Tone::Value));
                 let (w, t) = when_text(opt.when(s.live));
                 spans.push(span(WHEN_AT, w, t));
             }
@@ -340,7 +392,7 @@ fn show(s: &State) {
     }
     rows.push(rule());
     let selected = list.get(at).map(|&o| &s.opts[o]);
-    let mut about = selected.map_or_else(Vec::new, |o| wrap(o.def.about, (COLUMNS - 2) as usize));
+    let mut about = selected.map_or_else(Vec::new, |o| wrap(zh::about(o.def), (COLUMNS - 2) as usize));
     about.resize(ABOUT_ROWS, String::new());
     for line in about.into_iter().take(ABOUT_ROWS) {
         rows.push(row(Band::Plain, vec![span(1, line, Tone::Text)]));
@@ -348,7 +400,7 @@ fn show(s: &State) {
     let (effect, effect_tone, state_line) = match selected {
         Some(o) => match (&o.env, o.def.env) {
             (Some((text, _)), Some(var)) => (
-                format!("Fixed by {var}={text} in the environment; the file's value is not used."),
+                zh::env_effect(var, text),
                 Tone::Fixed,
                 String::new(),
             ),
@@ -360,11 +412,11 @@ fn show(s: &State) {
                     Tone::Later
                 };
                 let running = if o.wanted != o.running && !matches!(when, When::Now | When::Reset) {
-                    format!("This run: {}.", o.text(o.running))
+                    zh::run_line(&o.shown(o.running))
                 } else {
                     super::ours_status(o.def.target)
                 };
-                (file::when(when), tone, running)
+                (zh::when(when), tone, running)
             }
         },
         None => (String::new(), Tone::Dim, String::new()),
@@ -382,16 +434,16 @@ fn show(s: &State) {
             Band::Plain,
             vec![span(
                 1,
-                "No hooks for this build: the title's settings are not changed.",
+                zh::NO_HOOKS,
                 Tone::Fixed,
             )],
         );
     }
     rows.push(rule());
     let hints = if s.menu.edit.is_some() {
-        "Left/Right choose   A/Enter set   B/Esc cancel"
+        zh::HINT_EDIT
     } else {
-        "Up/Down move   Left/Right page   A/Enter change   B/Esc close   F10 hide"
+        zh::HINT
     };
     rows.push(row(Band::Plain, vec![span(1, hints, Tone::Dim)]));
     overlay::show(Panel {

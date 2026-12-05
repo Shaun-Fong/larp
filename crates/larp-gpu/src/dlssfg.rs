@@ -245,24 +245,24 @@ pub fn status() -> String {
     }
     let (generator, most) = match offered() {
         Ok(found) => found,
-        Err(why) => return format!("Not there: {why}."),
+        Err(why) => return format!("不可用：{why}。"),
     };
     // The layer's upscaler, whose dispatch gives the inputs: as the title
     // was last told, without fixing what it is told first.
     if !crate::dlss::on() {
-        return "Needs the layer's upscaler (DLSS or FSR) on.".to_owned();
+        return "需要开启本层的超分辨率（DLSS 或 FSR）。".to_owned();
     }
     let count = asked.min(most);
     let mut said = if (running(), generated_each()) != (Some(generator), count) {
-        format!("{}: taken at the title's next present.", generator.name())
+        format!("{}：将在游戏下次呈现时采用。", generator.name())
     } else {
         match generator {
-            Generator::Dlss => format!("DLSS generates {count} to each frame ({}x).", count + 1),
-            Generator::Fsr => format!("FSR generates {count} to each frame ({}x), by {}.", count + 1, fsr_version()),
+            Generator::Dlss => format!("DLSS 每帧生成 {count} 帧（{}x）。", count + 1),
+            Generator::Fsr => format!("FSR 每帧生成 {count} 帧（{}x），由 {} 提供。", count + 1, fsr_version()),
         }
     };
     if asked > most {
-        said.push_str(&format!(" Its most is {}x.", most + 1));
+        said.push_str(&format!(" 其上限为 {}x。", most + 1));
     }
     said
 }

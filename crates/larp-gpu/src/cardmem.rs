@@ -220,7 +220,7 @@ pub fn texture_drop_status() -> String {
     if TEXTURE_DROP_PLACED.load(Relaxed) {
         String::new()
     } else {
-        "not in effect: the title's band choice is not the layer's on this build".to_owned()
+        "未生效：此版本中游戏的画质档位选择不由本层接管".to_owned()
     }
 }
 

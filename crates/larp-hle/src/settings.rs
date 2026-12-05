@@ -20,6 +20,7 @@
 
 mod file;
 mod menu;
+mod zh;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -87,11 +88,38 @@ impl Opt {
         }
     }
 
+    /// [`Opt::text`] in the menu's words.
+    fn shown(&self, pick: Pick) -> String {
+        match pick {
+            Some(i) => zh::choice(&self.def.choices[i].text).to_owned(),
+            None if let Some(ours) = self.def.target.layer_default() => {
+                format!("默认（{}）", zh::layer_default(self.def.target).unwrap_or(ours))
+            }
+            None => match self.title {
+                Some(v) => format!("游戏（{}）", self.shown_number(v)),
+                None => "游戏默认".to_owned(),
+            },
+        }
+    }
+
     /// A number as its choice's text if one has it.
     fn number(&self, v: f64) -> String {
         if let Some(c) = self.def.choices.iter().find(|c| (c.value - v).abs() < 1e-4) {
             return c.text.to_owned();
         }
+        self.amount(v)
+    }
+
+    /// [`Opt::number`] in the menu's words.
+    fn shown_number(&self, v: f64) -> String {
+        if let Some(c) = self.def.choices.iter().find(|c| (c.value - v).abs() < 1e-4) {
+            return zh::choice(&c.text).to_owned();
+        }
+        self.amount(v)
+    }
+
+    /// A number as a size of the output, or with its zeros trimmed.
+    fn amount(&self, v: f64) -> String {
         if let Target::OutputSize { .. } = self.def.target {
             let (w, h) = size_of(v);
             return format!("{w}x{h}");
