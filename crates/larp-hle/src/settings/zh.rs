@@ -11,7 +11,7 @@ pub(super) const ENVIRONMENT: &str = "环境变量";
 /// Under the list: the change is being made.
 pub(super) const HINT_EDIT: &str = "左右选择   A/回车 确定   B/Esc 取消";
 /// Under the list: the cursor moves.
-pub(super) const HINT: &str = "上下移动   左右翻页   A/回车 修改   B/Esc 关闭   F10 隐藏";
+pub(super) const HINT: &str = "上下移动  左右翻页  A/回车 修改  B/Esc 关闭  F10 隐藏  [QQ群1128068673]";
 /// In place of the run's line where the build has no hooks.
 pub(super) const NO_HOOKS: &str = "此版本没有相应钩子：游戏设置不会被修改。";
 
