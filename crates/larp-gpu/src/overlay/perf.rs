@@ -366,7 +366,7 @@ mod sampler {
             // The card's last second, from the frame line.
             let [busy, copied] = [&BUSY, &COPIED].map(|v| f32::from_bits(v.load(Ordering::Relaxed)));
             if !busy.is_nan() {
-                rows.push(line("GPU", format!("{busy:.0}%  {copied:.0} MB/帧"), Tone::Value));
+                rows.push(line("显卡", format!("{busy:.0}%  {copied:.0} MB/帧"), Tone::Value));
             }
             // Memory: the process's private memory in the PC's physical
             // memory (`crate::host::private_resident`); the card's own memory in
