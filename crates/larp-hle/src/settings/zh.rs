@@ -141,7 +141,7 @@ fn option(key: &str) -> Option<(&'static str, &'static str)> {
         "upscaler_mode" => ("超分模式", "DLSS/FSR 放大时的渲染尺寸（每边占输出尺寸的比例）：质量 0.667、均衡 0.58、性能 0.5、超高性能 0.333，取 16 像素的整数倍。"),
         "upscaler_sharpening" => ("超分锐化", "放大后画面的锐化：FSR 用自带锐化，DLSS 用 NVIDIA Image Scaling，游戏自带超分时不锐化；启用超分后游戏自带锐化不会运行。"),
         "frame_generation" => ("帧生成", "在游戏帧之间生成的画面：每帧 1 至 3 张（2x 至 4x；FSR 只生成 1 张）。需要开启 DLSS 或 FSR 超分。"),
-        "frame_generator" => ("帧生成器", "在游戏帧之间生成画面的技术：NVIDIA DLSS 帧生成或 AMD FSR；两者可与任一超分配合。"),
+        "frame_generator" => ("帧生成器", "生成游戏帧之间画面的技术：DLSS 帧生成（经 Streamline；官方限 RTX 40/50，本整合也支持 RTX 20/30）或 FSR（任意卡）。两者可与任一超分配合。"),
         "reflex" => ("NVIDIA Reflex", "驱动在显卡能接受该帧的最后一刻才开始游戏逻辑，让手柄操作更快显示；加速模式还会让显卡保持最高频率。需要 NVIDIA 显卡。"),
         "texture_detail" => ("纹理细节", "流式纹理比游戏请求的精度低 1 至 2 级：每降 1 级，最近处纹理的显存约减少四分之三。适用于显存吃紧的显卡（见 F9 的显存行）。"),
         "scaling_mode" => ("渲染比例（游戏）", "游戏自带的渲染比例（占输出尺寸）；开启 DLSS/FSR 时改用超分的渲染尺寸。"),
